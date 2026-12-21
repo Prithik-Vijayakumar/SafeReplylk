@@ -55,7 +55,10 @@ def register(payload: RegisterRequest, session: Annotated[Session, Depends(get_s
 
 
 @router.post("/login", response_model=TokenResponse)
-def login(payload: LoginRequest, session: Annotated[Session, Depends(get_session)]) -> TokenResponse:
+def login(
+    payload: LoginRequest,
+    session: Annotated[Session, Depends(get_session)],
+) -> TokenResponse:
     normalized_email = payload.email.strip().lower()
     user = session.exec(select(User).where(User.email == normalized_email)).first()
     if user is None or not verify_password(payload.password, user.password_hash):

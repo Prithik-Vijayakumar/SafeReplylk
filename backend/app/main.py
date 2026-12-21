@@ -2,7 +2,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app.api.routes import auth, analyze
+from app.api.routes import analyze, auth
 from app.core.db import check_db_connection, init_db
 
 

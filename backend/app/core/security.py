@@ -1,5 +1,5 @@
 import hashlib
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import jwt
 from argon2 import PasswordHasher
@@ -25,7 +25,7 @@ def verify_password(password: str, password_hash: str) -> bool:
 
 def hash_content(raw_text: str) -> str:
     pepper = get_settings().hash_pepper
-    return hashlib.sha256(f"{pepper}:{raw_text.strip()}".encode("utf-8")).hexdigest()
+    return hashlib.sha256(f"{pepper}:{raw_text.strip()}".encode()).hexdigest()
 
 
 def create_access_token(
@@ -33,7 +33,7 @@ def create_access_token(
     role: str,
     expires_minutes: int = ACCESS_TOKEN_EXPIRE_MINUTES,
 ) -> str:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     payload = {
         "sub": subject,
         "role": role,
