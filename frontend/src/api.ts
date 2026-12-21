@@ -153,3 +153,23 @@ export function moderateFlag(
     token,
   );
 }
+
+export interface SubmissionHistoryItem {
+  submission_id: string;
+  input_type: InputType;
+  content_hash: string;
+  extracted_preview: string;
+  risk_score: number;
+  verdict: Verdict;
+  matched_rules: string[];
+  explanation: string;
+  created_at: string;
+}
+
+export function listSubmissions(token: string, limit = 20): Promise<SubmissionHistoryItem[]> {
+  return apiRequest<SubmissionHistoryItem[]>(
+    `/submissions?limit=${limit}`,
+    { method: "GET" },
+    token,
+  );
+}

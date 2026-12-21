@@ -5,6 +5,7 @@ import {
   fetchHealth,
   fetchMe,
   listFlags,
+  listSubmissions,
   loginUser,
   moderateFlag,
   registerUser,
@@ -12,6 +13,7 @@ import {
   type FlagItem,
   type HealthStatus,
   type InputType,
+  type SubmissionHistoryItem,
   type User,
   type Verdict,
 } from "./api";
@@ -70,7 +72,7 @@ export default function App() {
     localStorage.getItem(TOKEN_STORAGE_KEY),
   );
   const [user, setUser] = useState<User | null>(null);
-  const [tab, setTab] = useState<"analyze" | "flags">("analyze");
+  const [tab, setTab] = useState<"analyze" | "history" | "flags">("analyze");
 
   // Auth form state
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
@@ -92,6 +94,11 @@ export default function App() {
   const [flagging, setFlagging] = useState(false);
   const [flagError, setFlagError] = useState<string | null>(null);
   const [flagSuccess, setFlagSuccess] = useState<string | null>(null);
+
+  // Scan history state
+  const [history, setHistory] = useState<SubmissionHistoryItem[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
 
   // Admin moderation state
   const [flags, setFlags] = useState<FlagItem[]>([]);
@@ -130,6 +137,19 @@ export default function App() {
       active = false;
     };
   }, [token]);
+
+  async function refreshHistory(activeToken: string) {
+    setHistoryLoading(true);
+    setHistoryError(null);
+    try {
+      const items = await listSubmissions(activeToken);
+      setHistory(items);
+    } catch (err) {
+      setHistoryError(err instanceof Error ? err.message : "Could not load scan history.");
+    } finally {
+      setHistoryLoading(false);
+    }
+  }
 
   async function refreshFlags(activeToken: string) {
     setFlagsLoading(true);
@@ -177,6 +197,8 @@ export default function App() {
     setUser(null);
     setTab("analyze");
     setResult(null);
+    setHistory([]);
+    setHistoryError(null);
     setFlags([]);
     setFlagSuccess(null);
     setFlagError(null);
@@ -369,19 +391,33 @@ export default function App() {
           </section>
         ) : (
           <div className="space-y-6">
-            {user.role === "admin" && (
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setTab("analyze")}
-                  className={`rounded-lg px-4 py-2 text-sm font-medium ${
-                    tab === "analyze"
-                      ? "bg-sky-600 text-white"
-                      : "border border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800"
-                  }`}
-                >
-                  Analyzer
-                </button>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setTab("analyze")}
+                className={`rounded-lg px-4 py-2 text-sm font-medium ${
+                  tab === "analyze"
+                    ? "bg-sky-600 text-white"
+                    : "border border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800"
+                }`}
+              >
+                Analyzer
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setTab("history");
+                  if (token) void refreshHistory(token);
+                }}
+                className={`rounded-lg px-4 py-2 text-sm font-medium ${
+                  tab === "history"
+                    ? "bg-sky-600 text-white"
+                    : "border border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800"
+                }`}
+              >
+                Scan History
+              </button>
+              {user.role === "admin" && (
                 <button
                   type="button"
                   onClick={() => {
@@ -396,10 +432,10 @@ export default function App() {
                 >
                   Moderation Queue
                 </button>
-              </div>
-            )}
+              )}
+            </div>
 
-            {tab === "analyze" ? (
+            {tab === "analyze" && (
               <div className="space-y-6">
                 <section className="rounded-xl border border-slate-800 bg-slate-900 p-6">
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -572,7 +608,83 @@ export default function App() {
                   </section>
                 )}
               </div>
-            ) : (
+            )}
+
+            {tab === "history" && (
+              <section className="rounded-xl border border-slate-800 bg-slate-900 p-6">
+                <div className="mb-4 flex items-center justify-between">
+                  <h2 className="text-lg font-medium text-white">Your Scan History</h2>
+                  <button
+                    type="button"
+                    onClick={() => token && void refreshHistory(token)}
+                    disabled={historyLoading}
+                    className="rounded-md border border-slate-700 px-3 py-1 text-xs text-slate-200 hover:bg-slate-800 disabled:opacity-50"
+                  >
+                    {historyLoading ? "Refreshing..." : "Refresh"}
+                  </button>
+                </div>
+
+                {historyError && (
+                  <p className="mb-4 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+                    {historyError}
+                  </p>
+                )}
+
+                {history.length === 0 ? (
+                  <p className="text-sm text-slate-400">
+                    {historyLoading
+                      ? "Loading history..."
+                      : "No scans yet. Run your first check in Analyzer."}
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {history.map((item) => {
+                      const meta = verdictStyles(item.verdict);
+                      return (
+                        <article
+                          key={item.submission_id}
+                          className="space-y-2 rounded-lg border border-slate-800 bg-slate-950 p-4"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span
+                                className={`rounded-full border px-2 py-0.5 text-xs font-medium ${meta.badge}`}
+                              >
+                                {meta.label} ({item.risk_score}/100)
+                              </span>
+                              <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[11px] uppercase text-slate-300">
+                                {item.input_type}
+                              </span>
+                            </div>
+                            <span className="text-xs text-slate-500">
+                              {new Date(item.created_at).toLocaleString()}
+                            </span>
+                          </div>
+
+                          <p className="text-sm text-slate-200">{item.extracted_preview}</p>
+                          <p className="text-xs text-slate-400">{item.explanation}</p>
+
+                          {item.matched_rules.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5">
+                              {item.matched_rules.map((rule) => (
+                                <span
+                                  key={`${item.submission_id}-${rule}`}
+                                  className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 font-mono text-[11px] text-sky-300"
+                                >
+                                  {rule}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {tab === "flags" && user.role === "admin" && (
               <section className="rounded-xl border border-slate-800 bg-slate-900 p-6">
                 <div className="mb-4 flex items-center justify-between">
                   <h2 className="text-lg font-medium text-white">Community Flag Queue</h2>

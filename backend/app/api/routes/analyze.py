@@ -1,9 +1,10 @@
+from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from app.adapters.extraction import get_extraction_adapter
 from app.api.deps import get_current_user, require_admin
@@ -154,3 +155,44 @@ def moderate_flag(
         reason=flag.reason,
         status=flag.status,
     )
+
+class SubmissionHistoryItem(BaseModel):
+    submission_id: UUID
+    input_type: str
+    content_hash: str
+    extracted_preview: str
+    risk_score: int
+    verdict: str
+    matched_rules: list[str]
+    explanation: str
+    created_at: datetime
+
+
+@router.get("/submissions", response_model=list[SubmissionHistoryItem])
+def list_my_submissions(
+    session: Annotated[Session, Depends(get_session)],
+    current_user: Annotated[User, Depends(get_current_user)],
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> list[SubmissionHistoryItem]:
+    rows = session.exec(
+        select(ScamSubmission, AnalysisResult)
+        .join(AnalysisResult, col(AnalysisResult.submission_id) == col(ScamSubmission.id))
+        .where(ScamSubmission.user_id == current_user.id)
+        .order_by(col(ScamSubmission.created_at).desc())
+        .limit(limit)
+    ).all()
+
+    return [
+        SubmissionHistoryItem(
+            submission_id=submission.id,
+            input_type=submission.input_type,
+            content_hash=submission.content_hash,
+            extracted_preview=submission.extracted_preview,
+            risk_score=result.risk_score,
+            verdict=result.verdict,
+            matched_rules=[rule for rule in result.matched_rules.split(",") if rule],
+            explanation=result.explanation,
+            created_at=submission.created_at,
+        )
+        for submission, result in rows
+    ]
