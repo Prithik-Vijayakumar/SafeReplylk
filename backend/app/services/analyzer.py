@@ -47,7 +47,7 @@ def analyze_content(text: str, input_type: str = "text") -> dict:
     if input_type == "apk":
         for perm in rules["dangerous_apk_permissions"]:
             if perm.lower() in lowered:
-                score += 25
+                score += 30
                 matched.append(f"APK_{perm}")
                 reasons.append(f"Requests sensitive APK permission: {perm}")
 
