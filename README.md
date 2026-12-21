@@ -8,6 +8,7 @@ A Sri Lankan-focused scam message, URL, and APK permission analyzer built with F
 - **Privacy by Design:** Stores a peppered SHA-256 content hash and short preview rather than raw user message bodies.
 - **Personal Scan History:** Authenticated users can retrieve their own past scan results newest-first (`GET /submissions`) with strict per-user isolation.
 - **Community Flagging:** Authenticated users can flag analysis results (`POST /flags`), and admins can review, verify, or dismiss them (`GET /flags`, `PATCH /flags/{flag_id}`).
+- **Workspace UI:** Light security-trust React interface split into modular components with a sidebar workspace, two-column analyzer, segmented input selectors (`Message`, `Link`, `Permissions`, `Screenshot text`), live API status indicator, quick-try sample checks, scan history, and an admin-only moderation queue.
 - **Hardening & CI:** HTTP security headers middleware, GitHub Actions CI running Ruff lint, Pytest unit + API integration tests, and Vite production builds.
 
 ## Tech Stack
@@ -48,7 +49,7 @@ docker compose exec db psql -U <db_user> -d <db_name> -c "UPDATE users SET role=
 ## Current Limitations & Roadmap
 - Image OCR currently uses `MockOCRAdapter` (expects pasted text rather than uploaded images).
 - APK analysis inspects pasted permission strings rather than parsing uploaded `.apk` archives.
-- Planned next: UI redesign and polish, safe in-memory APK/OCR uploads, rate limiting, and trilingual UI (English / සිංහල / தமிழ்).
+- Planned next: safe in-memory APK/OCR uploads, rate limiting, and trilingual UI (English / සිංහල / தமிழ்).
 
 ## Git Workflow
 Branches follow `feat/*` -> `develop` -> `main`, with PR checks enforced via GitHub Actions.
