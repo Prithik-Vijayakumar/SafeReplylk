@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: safereply_ci
+          POSTGRES_USER: ci_user
+          POSTGRES_PASSWORD: ci_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U ci_user -d safereply_ci"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      DATABASE_URL: postgresql+psycopg://ci_user:ci_password@localhost:5432/safereply_ci
+      JWT_SECRET: ci-dummy-jwt-secret-key-at-least-32-chars-long
+      HASH_PEPPER: ci-dummy-hash-pepper-key-at-least-32-chars-long
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install backend deps
+        run: pip install --no-cache-dir -r requirements-dev.txt
+      - name: Ruff lint
+        run: ruff check .
+      - name: Pytest suite
+        run: pytest -v
+      - name: Live PostgreSQL 17 health check
+        run: |
+          python -c "from app.core.db import check_db_connection; assert check_db_connection(), 'DB ping failed'"
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend deps
+        run: npm ci
+      - name: Build production bundle
+        run: npm run build
