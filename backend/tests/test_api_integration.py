@@ -152,3 +152,41 @@ def test_analyze_and_flag_rbac(api_env: tuple[TestClient, Engine]) -> None:
         json={"status": "dismissed"},
     )
     assert missing_flag.status_code == 404
+
+def test_submissions_history_is_scoped_to_user(api_env: tuple[TestClient, Engine]) -> None:
+    client, _ = api_env
+    unauth = client.get("/submissions")
+    assert unauth.status_code == 401
+
+    token_a = _register_and_login(client, "alice@example.com", "StrongPass123!")
+    token_b = _register_and_login(client, "bob@example.com", "StrongPass123!")
+    headers_a = {"Authorization": f"Bearer {token_a}"}
+    headers_b = {"Authorization": f"Bearer {token_b}"}
+
+    sub_a = client.post(
+        "/analyze",
+        headers=headers_a,
+        json={"input_type": "text", "content": "Urgent BOC OTP check"},
+    )
+    assert sub_a.status_code == 201
+
+    sub_b = client.post(
+        "/analyze",
+        headers=headers_b,
+        json={"input_type": "url", "content": "http://bit.ly/free-cash"},
+    )
+    assert sub_b.status_code == 201
+
+    history_a = client.get("/submissions", headers=headers_a)
+    assert history_a.status_code == 200
+    items_a = history_a.json()
+    assert len(items_a) == 1
+    assert items_a[0]["submission_id"] == sub_a.json()["submission_id"]
+    assert items_a[0]["input_type"] == "text"
+    assert isinstance(items_a[0]["matched_rules"], list)
+
+    history_b = client.get("/submissions", headers=headers_b)
+    assert history_b.status_code == 200
+    items_b = history_b.json()
+    assert len(items_b) == 1
+    assert items_b[0]["submission_id"] == sub_b.json()["submission_id"]
