@@ -17,8 +17,8 @@ from app.models.entities import User
 def api_env(
     monkeypatch: pytest.MonkeyPatch,
 ) -> Generator[tuple[TestClient, Engine]]:
-    monkeypatch.setenv("JWT_SECRET", "integration-test-secret-key-32bytes")
-    monkeypatch.setenv("HASH_PEPPER", "integration-test-pepper")
+    monkeypatch.setenv("JWT_SECRET", "sr-lk-ci-jwt-9f8e7d6c5b4a3210fedcba987654")
+    monkeypatch.setenv("HASH_PEPPER", "sr-lk-ci-pep-0123456789abcdef9876543210ab")
     if hasattr(get_settings, "cache_clear"):
         get_settings.cache_clear()
 
@@ -86,7 +86,7 @@ def test_auth_flow_and_duplicate_email(api_env: tuple[TestClient, Engine]) -> No
 
 def test_analyze_and_flag_rbac(api_env: tuple[TestClient, Engine]) -> None:
     client, engine = api_env
-    user_token = _register_and_login(client, "reporter@lk.test", "StrongPass123!")
+    user_token = _register_and_login(client, "reporter@example.com", "StrongPass123!")
     user_headers = {"Authorization": f"Bearer {user_token}"}
 
     analyze_resp = client.post(
@@ -121,16 +121,16 @@ def test_analyze_and_flag_rbac(api_env: tuple[TestClient, Engine]) -> None:
     forbidden = client.get("/flags", headers=user_headers)
     assert forbidden.status_code == 403
 
-    _register_and_login(client, "admin@lk.test", "AdminPass123!")
+    _register_and_login(client, "admin@example.com", "AdminPass123!")
     with Session(engine) as session:
-        admin_user = session.exec(select(User).where(User.email == "admin@lk.test")).one()
+        admin_user = session.exec(select(User).where(User.email == "admin@example.com")).one()
         admin_user.role = "admin"
         session.add(admin_user)
         session.commit()
 
     admin_login = client.post(
         "/auth/login",
-        json={"email": "admin@lk.test", "password": "AdminPass123!"},
+        json={"email": "admin@example.com", "password": "AdminPass123!"},
     )
     admin_headers = {"Authorization": f"Bearer {admin_login.json()['access_token']}"}
 
