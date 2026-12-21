@@ -1,0 +1,18 @@
+{
+  "keywords": [
+    {"id": "LK_OTP_REQUEST", "pattern": "otp", "weight": 30, "label": "Requests a one-time password (OTP)"},
+    {"id": "LK_PIN_REQUEST", "pattern": "pin", "weight": 20, "label": "Mentions PIN verification"},
+    {"id": "LK_URGENCY", "pattern": "urgent|immediately|suspended|blocked|within 24 hours", "weight": 20, "label": "Uses urgent or threatening language"},
+    {"id": "LK_PRIZE_LOTTERY", "pattern": "won|winner|lottery|lucky draw|free prize", "weight": 25, "label": "Promises an unexpected prize or lottery win"},
+    {"id": "LK_BANK_SPOOF", "pattern": "boc|combank|sampath|hnb|peoples bank|frimi|ezcash", "weight": 15, "label": "References a Sri Lankan bank or wallet"}
+  ],
+  "suspicious_tlds": [".xyz", ".top", ".click", ".gq", ".tk", ".zip", ".rest"],
+  "url_shorteners": ["bit.ly", "tinyurl.com", "t.co", "is.gd", "rb.gy"],
+  "dangerous_apk_permissions": [
+    "READ_SMS",
+    "RECEIVE_SMS",
+    "SEND_SMS",
+    "BIND_ACCESSIBILITY_SERVICE",
+    "SYSTEM_ALERT_WINDOW"
+  ]
+}
