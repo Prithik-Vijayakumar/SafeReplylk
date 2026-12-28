@@ -18,12 +18,16 @@ class Settings(BaseSettings):
     jwt_secret: str
     hash_pepper: str
     extraction_provider: str = "mock_ocr"
+    rate_limit_enabled: bool = True
+    rate_limit_auth: str = "10/minute"
+    rate_limit_analyze: str = "30/minute"
+    rate_limit_flags: str = "10/minute"
 
     @field_validator("jwt_secret", "hash_pepper")
     @classmethod
     def validate_secret(cls, value: str) -> str:
-        if len(value) < 32 or value.startswith("REPLACE_"):
-            raise ValueError("Secret must be at least 32 characters and not a placeholder.")
+        if len(value.encode("utf-8")) < 32 or value.startswith("REPLACE_"):
+            raise ValueError("Secret must be at least 32 UTF-8 bytes and not a placeholder.")
         return value
 
 

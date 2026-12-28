@@ -40,6 +40,15 @@ def get_current_user(
     return user
 
 
+def get_optional_user(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
+    session: Annotated[Session, Depends(get_session)],
+) -> User | None:
+    if credentials is None:
+        return None
+    return get_current_user(credentials, session)
+
+
 def require_admin(current_user: Annotated[User, Depends(get_current_user)]) -> User:
     if current_user.role != "admin":
         raise HTTPException(
