@@ -1,5 +1,6 @@
 export type InputType = "text" | "url" | "apk" | "image";
 export type Verdict = "low" | "suspicious" | "high_risk";
+export type Severity = "low" | "medium" | "high" | "critical";
 export type FlagStatus = "pending" | "verified" | "dismissed";
 
 export interface HealthStatus {
@@ -12,6 +13,7 @@ export interface User {
   email: string;
   role: string;
   is_active: boolean;
+  privacy_notice_accepted_at?: string | null;
 }
 
 export interface TokenResponse {
@@ -21,17 +23,19 @@ export interface TokenResponse {
 }
 
 export interface AnalysisResult {
-  submission_id: string;
+  scan_id: string | null;
   content_hash: string;
   risk_score: number;
   verdict: Verdict;
+  severity?: Severity;
   matched_rules: string[];
   explanation: string;
+  sanitized_preview?: string;
 }
 
 export interface FlagItem {
   id: string;
-  submission_id: string;
+  scan_id: string | null;
   reason: string;
   status: FlagStatus;
 }
@@ -77,6 +81,9 @@ async function apiRequest<T>(
   }
 
   if (!response.ok) {
+    if (response.status === 429) {
+      throw new Error(extractErrorMessage(data, "Too many requests. Please wait and try again."));
+    }
     throw new Error(extractErrorMessage(data, `Request failed (${response.status})`));
   }
   return data as T;
@@ -87,31 +94,39 @@ export async function fetchHealth(): Promise<HealthStatus> {
   return (await response.json()) as HealthStatus;
 }
 
-export function registerUser(email: string, password: string): Promise<User> {
-  return apiRequest<User>("/auth/register", {
+export function registerUser(
+  email: string,
+  password: string,
+  privacyNoticeAccepted: boolean,
+): Promise<User> {
+  return apiRequest<User>("/api/v1/auth/register", {
     method: "POST",
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({
+      email,
+      password,
+      privacy_notice_accepted: privacyNoticeAccepted,
+    }),
   });
 }
 
 export function loginUser(email: string, password: string): Promise<TokenResponse> {
-  return apiRequest<TokenResponse>("/auth/login", {
+  return apiRequest<TokenResponse>("/api/v1/auth/login", {
     method: "POST",
     body: JSON.stringify({ email, password }),
   });
 }
 
 export function fetchMe(token: string): Promise<User> {
-  return apiRequest<User>("/auth/me", { method: "GET" }, token);
+  return apiRequest<User>("/api/v1/auth/me", { method: "GET" }, token);
 }
 
 export function analyzeContent(
-  token: string,
+  token: string | undefined,
   inputType: InputType,
   content: string,
 ): Promise<AnalysisResult> {
   return apiRequest<AnalysisResult>(
-    "/analyze",
+    "/api/v1/analyze",
     {
       method: "POST",
       body: JSON.stringify({ input_type: inputType, content }),
@@ -122,21 +137,21 @@ export function analyzeContent(
 
 export function createFlag(
   token: string,
-  submissionId: string,
+  scanId: string,
   reason: string,
 ): Promise<FlagItem> {
   return apiRequest<FlagItem>(
-    "/flags",
+    "/api/v1/flags",
     {
       method: "POST",
-      body: JSON.stringify({ submission_id: submissionId, reason }),
+      body: JSON.stringify({ scan_id: scanId, reason }),
     },
     token,
   );
 }
 
 export function listFlags(token: string): Promise<FlagItem[]> {
-  return apiRequest<FlagItem[]>("/flags", { method: "GET" }, token);
+  return apiRequest<FlagItem[]>("/api/v1/flags", { method: "GET" }, token);
 }
 
 export function moderateFlag(
@@ -145,7 +160,7 @@ export function moderateFlag(
   status: "verified" | "dismissed",
 ): Promise<FlagItem> {
   return apiRequest<FlagItem>(
-    `/flags/${flagId}`,
+    `/api/v1/flags/${flagId}`,
     {
       method: "PATCH",
       body: JSON.stringify({ status }),
@@ -155,10 +170,10 @@ export function moderateFlag(
 }
 
 export interface SubmissionHistoryItem {
-  submission_id: string;
+  scan_id: string;
   input_type: InputType;
   content_hash: string;
-  extracted_preview: string;
+  sanitized_preview: string;
   risk_score: number;
   verdict: Verdict;
   matched_rules: string[];
@@ -166,10 +181,29 @@ export interface SubmissionHistoryItem {
   created_at: string;
 }
 
-export function listSubmissions(token: string, limit = 20): Promise<SubmissionHistoryItem[]> {
-  return apiRequest<SubmissionHistoryItem[]>(
-    `/submissions?limit=${limit}`,
+export interface HistoryPageResponse {
+  items: SubmissionHistoryItem[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export function listHistory(
+  token: string,
+  limit = 20,
+  offset = 0,
+): Promise<HistoryPageResponse> {
+  return apiRequest<HistoryPageResponse>(
+    `/api/v1/history?limit=${limit}&offset=${offset}`,
     { method: "GET" },
+    token,
+  );
+}
+
+export function deleteHistoryScan(token: string, scanId: string): Promise<void> {
+  return apiRequest<void>(
+    `/api/v1/history/${scanId}`,
+    { method: "DELETE" },
     token,
   );
 }

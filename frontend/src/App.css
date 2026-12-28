@@ -6,3 +6,75 @@
 @media(max-width:640px){.topbar{height:auto;min-height:64px}.topbar-inner{padding:11px 15px;gap:12px}.brand-mark{height:35px;width:35px}.brand-name{font-size:15px}.topbar-right{gap:8px}.user-chip{gap:5px}.user-email{display:none}.user-chip b{font-size:8px}.health-pill{font-size:9px;padding:6px 8px}.logout-button{padding-left:8px;font-size:0;border-left:0}.logout-button svg{height:18px;width:18px}.sidebar{top:61px;padding:7px 10px}.nav-item{font-size:10px;gap:7px;padding:0 10px}.nav-item svg{width:15px}.main-content{padding:24px 14px 15px}.page-heading{align-items:flex-start;margin-bottom:18px}.page-heading h1{font-size:23px}.page-heading p{font-size:10px;max-width:290px;line-height:1.5}.heading-region{display:none}.analyzer-grid{grid-template-columns:1fr;gap:12px}.input-panel,.assessment-panel,.list-panel{padding:17px}.assessment-panel{min-height:0}.assessment-empty{padding-top:6px}.empty-art{height:112px}.app-footer{flex-direction:column;gap:6px;font-size:8px}.choice-grid{gap:6px;margin:16px 0 19px}.choice-card{height:79px;padding:8px 6px}.choice-title{font-size:9px}.choice-desc{font-size:7px}.panel h2{font-size:14px}.result-summary{justify-content:center}.list-header{align-items:flex-start}.list-header h2{font-size:16px}.list-header p{max-width:230px;line-height:1.5}.outline-button{font-size:9px;padding:7px}.summary-strip{gap:8px;padding:11px 9px;grid-template-columns:repeat(3,minmax(0,1fr)) 25px}.summary-strip span{font-size:8px}.summary-strip b{font-size:16px}.summary-icon svg{width:16px}.history-tools{align-items:stretch;flex-direction:column}.search-field{max-width:none;height:36px}.filter-pills{justify-content:flex-start}.filter-pills button{font-size:8px;padding:6px 7px}.history-card{padding:11px}.history-card-head{align-items:flex-start;flex-direction:column;gap:7px}.history-card time{font-size:8px}.moderation-card{align-items:flex-start;flex-direction:column}.moderation-actions{width:100%;justify-content:flex-end}.auth-page{padding:0 12px 20px}.auth-top{height:65px}.auth-layout{margin:10px auto 0;display:flex;flex-direction:column;min-height:0}.auth-story{padding:27px 22px 21px}.auth-story h1{font-size:27px;margin:16px 0 9px}.auth-intro{font-size:10px}.feature-list{margin-top:21px;gap:13px}.feature-row{grid-template-columns:32px 1fr 14px;gap:9px}.feature-icon{height:30px;width:30px}.feature-row b{font-size:10px}.feature-row p{font-size:8px}.privacy-callout{margin-top:19px;padding:10px}.auth-country{position:static;margin-top:17px;font-size:6px}.auth-card-wrap{padding:25px 22px 21px}.auth-card-head h2{font-size:20px}.auth-tabs{margin:20px 0 16px}.auth-disclaimer{margin-top:13px}.auth-story:after{right:-310px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 .scan-textarea{min-height:118px;padding-top:10px;padding-bottom:10px;line-height:1.55}
+.auth-form .privacy-consent{display:grid;grid-template-columns:16px minmax(0,1fr);align-items:start;gap:9px;padding:11px 12px;border:1px solid #e1e9ed;border-radius:8px;background:#f7fafb;color:#607386;font-size:9px;line-height:1.55;font-weight:500}.auth-form .privacy-consent input[type=checkbox]{width:16px;height:16px;margin:1px 0 0;padding:0;accent-color:#14777b;cursor:pointer}.auth-form .privacy-consent input[type=checkbox]:focus-visible{outline:3px solid rgba(25,133,151,.28);outline-offset:2px}.auth-form .privacy-consent span{font-size:9px;line-height:1.55;font-weight:500;color:#607386}
+
+/* Keep the primary desktop workflow within common laptop viewport heights. */
+@media (min-width: 861px) and (min-height: 680px) {
+  .topbar { height: 64px; }
+  .workspace { min-height: calc(100dvh - 64px); }
+  .sidebar { padding-top: 26px; }
+  .main-content { padding: 24px 42px 12px; }
+  .page-heading { margin-bottom: 16px; }
+  .page-heading h1 { font-size: 24px; margin-top: 5px; margin-bottom: 4px; }
+  .input-panel, .assessment-panel { padding: 18px; }
+  .choice-grid { margin-top: 14px; margin-bottom: 15px; }
+  .choice-card { height: 76px; padding-top: 8px; padding-bottom: 7px; }
+  .scan-textarea { min-height: 105px; }
+  .privacy-note { margin-top: 9px; margin-bottom: 11px; padding-top: 8px; padding-bottom: 8px; }
+  .app-footer { margin-top: 14px; padding-top: 10px; }
+
+  .auth-page { min-height: 100dvh; padding-bottom: 10px; }
+  .auth-top { height: 60px; }
+  .auth-layout { min-height: min(650px, calc(100dvh - 74px)); margin-top: 8px; }
+  .auth-story { padding-top: 42px; padding-bottom: 28px; }
+  .auth-story h1 { font-size: 32px; margin-top: 18px; margin-bottom: 10px; }
+  .feature-list { margin-top: 24px; gap: 14px; }
+  .privacy-callout { margin-top: 20px; }
+  .auth-country { bottom: 17px; }
+  .auth-card-wrap { padding-top: 22px; padding-bottom: 22px; }
+  .auth-tabs { margin-top: 20px; margin-bottom: 15px; }
+  .auth-form { gap: 11px; }
+  .auth-foot { margin-top: 12px; }
+  .auth-disclaimer { margin-top: 12px; }
+}
+
+@media (min-width: 861px) and (max-height: 679px) {
+  .topbar { height: 58px; }
+  .workspace { min-height: calc(100dvh - 58px); }
+  .sidebar { padding-top: 18px; }
+  .main-content { padding: 17px 34px 10px; }
+  .page-heading { margin-bottom: 12px; }
+  .page-heading h1 { font-size: 22px; margin: 3px 0; }
+  .page-heading p { font-size: 10px; }
+  .input-panel, .assessment-panel { padding: 14px; }
+  .choice-grid { margin: 10px 0; }
+  .choice-card { height: 68px; }
+  .scan-textarea { min-height: 82px; }
+  .privacy-note { margin: 7px 0 8px; padding: 7px 9px; }
+  .app-footer { margin-top: 10px; padding-top: 8px; }
+  .auth-page { padding-bottom: 8px; }
+  .auth-top { height: 52px; }
+  .auth-layout { min-height: min(590px, calc(100dvh - 64px)); margin-top: 6px; }
+  .auth-story { padding: 30px 40px 25px; }
+  .auth-story h1 { font-size: 29px; margin: 14px 0 8px; }
+  .feature-list { margin-top: 18px; gap: 10px; }
+  .privacy-callout { margin-top: 14px; padding: 9px 11px; }
+  .auth-country { bottom: 12px; left: 40px; }
+  .auth-card-wrap { padding: 15px 30px; }
+  .auth-icon { margin-bottom: 9px; }
+  .auth-card-head h2 { font-size: 20px; }
+  .auth-tabs { margin: 15px 0 11px; }
+  .auth-form { gap: 9px; }
+  .auth-form input { height: 35px; }
+  .auth-form .privacy-consent { padding: 8px 10px; }
+  .full-button { height: 36px; }
+  .auth-foot, .auth-disclaimer { margin-top: 9px; }
+}
+
+@media (min-width: 861px) {
+  .main-content:has(.analyzer-grid) > .app-footer { display: none; }
+  .assessment-empty { padding-top: 8px; }
+  .empty-art { height: 105px; margin-bottom: 4px; }
+  .empty-divider { margin-top: 14px; margin-bottom: 10px; }
+  .sample-list button { padding-top: 7px; padding-bottom: 7px; }
+}
