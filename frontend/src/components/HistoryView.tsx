@@ -7,19 +7,25 @@ type Filter = "all" | Verdict;
 export function HistoryView({
   history,
   total,
+  limit,
+  offset,
   loading,
   deletingId,
   error,
   onRefresh,
   onDelete,
+  onPageChange,
 }: {
   history: SubmissionHistoryItem[];
   total: number;
+  limit: number;
+  offset: number;
   loading: boolean;
   deletingId: string | null;
   error: string | null;
   onRefresh: () => void;
   onDelete: (scanId: string) => void;
+  onPageChange: (offset: number) => void;
 }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
@@ -47,7 +53,7 @@ export function HistoryView({
         <div>
           <div className="eyebrow">YOUR ACTIVITY</div>
           <h2>Scan history</h2>
-          <p>Showing {history.length} of {total} scans, visible only to you.</p>
+          <p>Showing {history.length ? offset + 1 : 0}–{offset + history.length} of {total} scans, visible only to you.</p>
         </div>
         <button className="outline-button" onClick={onRefresh} disabled={loading}>
           <Icon name="refresh" size={16} />
@@ -122,6 +128,17 @@ export function HistoryView({
             </article>
           ))}
         </div>
+      )}
+      {total > limit && (
+        <nav className="history-pagination" aria-label="Scan history pages">
+          <button type="button" disabled={loading || offset === 0} onClick={() => onPageChange(Math.max(0, offset - limit))}>
+            <Icon name="arrow" size={15} /> Previous
+          </button>
+          <span>Page {Math.floor(offset / limit) + 1} of {Math.ceil(total / limit)}</span>
+          <button type="button" disabled={loading || offset + limit >= total} onClick={() => onPageChange(offset + limit)}>
+            Next <Icon name="arrow" size={15} />
+          </button>
+        </nav>
       )}
     </section>
   );

@@ -66,7 +66,7 @@ export function AuthScreen({
           <div className="auth-country">SRI LANKA <span>·</span> LOCAL SCAM SIGNALS <span>·</span> PERSONAL SECURITY</div>
         </section>
         <section className="auth-card-wrap">
-          <div className="auth-card">
+          <div className={`auth-card mode-${mode}`}>
             <div className="auth-card-head">
               <span className="auth-icon"><Icon name={mode === "login" ? "lock" : "spark"} /></span>
               <div className="eyebrow">SECURE ACCESS</div>
@@ -77,7 +77,7 @@ export function AuthScreen({
               <button type="button" className={mode === "login" ? "selected" : ""} onClick={() => setMode("login")}>Sign in</button>
               <button type="button" className={mode === "register" ? "selected" : ""} onClick={() => setMode("register")}>Create account</button>
             </div>
-            <form onSubmit={onSubmit} className="auth-form">
+            <form onSubmit={onSubmit} className={`auth-form mode-${mode}`}>
               <label>
                 Email address
                 <input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
@@ -94,17 +94,19 @@ export function AuthScreen({
                   placeholder={mode === "register" ? "At least 8 characters" : "Enter your password"}
                 />
               </label>
-              {mode === "register" && (
-                <label className="privacy-consent">
-                  <input
-                    type="checkbox"
-                    required
-                    checked={privacyAccepted}
-                    onChange={(e) => setPrivacyAccepted(e.target.checked)}
-                  />
-                  <span>I accept the privacy notice and understand that a content hash and a preview of up to 280 characters are stored.</span>
-                </label>
-              )}
+              <div className="privacy-consent-slot">
+                {mode === "register" && (
+                  <label className="privacy-consent">
+                    <input
+                      type="checkbox"
+                      required
+                      checked={privacyAccepted}
+                      onChange={(e) => setPrivacyAccepted(e.target.checked)}
+                    />
+                    <span>I accept the privacy notice and understand that a content hash and a preview of up to 280 characters are stored.</span>
+                  </label>
+                )}
+              </div>
               {error && <p className="feedback error">{error}</p>}
               {notice && <p className="feedback success">{notice}</p>}
               <button className="primary-button full-button" disabled={loading || (mode === "register" && !privacyAccepted)}>
