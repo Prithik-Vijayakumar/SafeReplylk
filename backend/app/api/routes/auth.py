@@ -1,21 +1,33 @@
+from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, EmailStr, Field
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlmodel import Session, select
 
 from app.api.deps import get_current_user
+from app.core.config import get_settings
 from app.core.db import get_session
+from app.core.limiter import limiter
 from app.core.security import create_access_token, hash_password, verify_password
 from app.models.entities import User
 
+settings = get_settings()
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 class RegisterRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
+    privacy_notice_accepted: bool
+
+    @field_validator("privacy_notice_accepted")
+    @classmethod
+    def must_accept_privacy_notice(cls, value: bool) -> bool:
+        if not value:
+            raise ValueError("Privacy notice must be accepted to register.")
+        return value
 
 
 class LoginRequest(BaseModel):
@@ -34,10 +46,16 @@ class UserResponse(BaseModel):
     email: str
     role: str
     is_active: bool
+    privacy_notice_accepted_at: datetime
 
 
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
-def register(payload: RegisterRequest, session: Annotated[Session, Depends(get_session)]) -> User:
+@limiter.limit(settings.rate_limit_auth)
+def register(
+    request: Request,
+    payload: RegisterRequest,
+    session: Annotated[Session, Depends(get_session)],
+) -> User:
     normalized_email = payload.email.strip().lower()
     existing = session.exec(select(User).where(User.email == normalized_email)).first()
     if existing is not None:
@@ -47,6 +65,7 @@ def register(payload: RegisterRequest, session: Annotated[Session, Depends(get_s
         email=normalized_email,
         password_hash=hash_password(payload.password),
         role="user",
+        privacy_notice_accepted_at=datetime.now(UTC),
     )
     session.add(user)
     session.commit()
@@ -55,7 +74,9 @@ def register(payload: RegisterRequest, session: Annotated[Session, Depends(get_s
 
 
 @router.post("/login", response_model=TokenResponse)
+@limiter.limit(settings.rate_limit_auth)
 def login(
+    request: Request,
     payload: LoginRequest,
     session: Annotated[Session, Depends(get_session)],
 ) -> TokenResponse:
