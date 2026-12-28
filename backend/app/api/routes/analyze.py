@@ -1,43 +1,51 @@
-from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
-from sqlmodel import Session, col, select
+from sqlmodel import Session, select
 
 from app.adapters.extraction import get_extraction_adapter
-from app.api.deps import get_current_user, require_admin
+from app.api.deps import get_current_user, get_optional_user, require_admin
+from app.core.config import get_settings
 from app.core.db import get_session
+from app.core.limiter import limiter
 from app.core.security import hash_content
-from app.models.entities import AnalysisResult, CommunityFlag, ScamSubmission, User
+from app.models.entities import CommunityFlag, Scan, User
 from app.services.analyzer import analyze_content
+from app.services.masking import mask_preview
 
+settings = get_settings()
 router = APIRouter(tags=["analysis"])
 
 
 class AnalyzeRequest(BaseModel):
     input_type: Literal["text", "url", "apk", "image"] = "text"
-    content: str = Field(min_length=1, max_length=10000)
+    content: str = Field(min_length=1, max_length=4000)
 
 
 class AnalyzeResponse(BaseModel):
-    submission_id: UUID
-    content_hash: str
+    scan_id: UUID | None
+    input_sha256: str
+    sanitized_preview: str
     risk_score: int
+    severity: Literal["low", "suspicious", "high_risk"]
     verdict: str
     matched_rules: list[str]
+    extracted_domains: list[str]
+    primary_category: str
+    matched_threat_count: int
     explanation: str
 
 
 class FlagRequest(BaseModel):
-    submission_id: UUID
+    scan_id: UUID
     reason: str = Field(min_length=3, max_length=255)
 
 
 class FlagResponse(BaseModel):
     id: UUID
-    submission_id: UUID
+    scan_id: UUID | None
     reason: str
     status: str
 
@@ -46,62 +54,96 @@ class FlagModerationRequest(BaseModel):
     status: Literal["verified", "dismissed"]
 
 
+def _resolve_severity(
+    raw_value: str,
+    risk_score: int,
+) -> Literal["low", "suspicious", "high_risk"]:
+    normalized = raw_value.strip().lower().replace(" ", "_").replace("-", "_")
+    if normalized in {"low", "low_risk", "safe", "benign"}:
+        return "low"
+    if normalized in {"suspicious", "medium", "medium_risk", "caution", "warning"}:
+        return "suspicious"
+    if normalized in {"high_risk", "high", "scam", "likely_scam", "critical", "dangerous"}:
+        return "high_risk"
+    if risk_score >= 70:
+        return "high_risk"
+    if risk_score >= 35:
+        return "suspicious"
+    return "low"
+
+
 @router.post("/analyze", response_model=AnalyzeResponse, status_code=status.HTTP_201_CREATED)
+@limiter.limit(settings.rate_limit_analyze)
 def analyze_submission(
+    request: Request,
     payload: AnalyzeRequest,
     session: Annotated[Session, Depends(get_session)],
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[User | None, Depends(get_optional_user)],
 ) -> AnalyzeResponse:
     adapter = get_extraction_adapter()
     extracted = adapter.extract_text(payload.content)
-    content_hash = hash_content(extracted)
-    preview = extracted[:280]
-
-    submission = ScamSubmission(
-        user_id=current_user.id,
-        input_type=payload.input_type,
-        content_hash=content_hash,
-        extracted_preview=preview,
-    )
-    session.add(submission)
-    session.flush()
+    input_sha256 = hash_content(extracted)
+    sanitized_preview = mask_preview(extracted, max_length=280)
 
     engine_out = analyze_content(extracted, input_type=payload.input_type)
-    result = AnalysisResult(
-        submission_id=submission.id,
-        risk_score=engine_out["risk_score"],
-        verdict=engine_out["verdict"],
-        matched_rules=",".join(engine_out["matched_rules"]),
-        explanation=engine_out["explanation"],
-    )
-    session.add(result)
-    session.commit()
-    session.refresh(submission)
+    risk_score = max(0, min(100, int(engine_out["risk_score"])))
+    raw_severity = str(engine_out.get("severity") or engine_out.get("verdict") or "")
+    severity = _resolve_severity(raw_severity, risk_score)
+    verdict = str(engine_out.get("verdict", severity))
+    matched_rules = [str(rule) for rule in engine_out.get("matched_rules", [])]
+    extracted_domains = [str(domain) for domain in engine_out.get("extracted_domains", [])]
+    primary_category = str(engine_out.get("primary_category", "general"))[:60]
+    matched_threat_count = max(0, int(engine_out.get("matched_threat_count", 0)))
+    explanation = str(engine_out.get("explanation", ""))
+
+    scan_id: UUID | None = None
+    if current_user is not None:
+        scan = Scan(
+            user_id=current_user.id,
+            sanitized_preview=sanitized_preview,
+            input_sha256=input_sha256,
+            risk_score=risk_score,
+            severity=severity,
+            primary_category=primary_category,
+            matched_rules_json=matched_rules,
+            extracted_domains_json=extracted_domains,
+            matched_threat_count=matched_threat_count,
+            extraction_source="manual",
+        )
+        session.add(scan)
+        session.commit()
+        session.refresh(scan)
+        scan_id = scan.id
 
     return AnalyzeResponse(
-        submission_id=submission.id,
-        content_hash=submission.content_hash,
-        risk_score=result.risk_score,
-        verdict=result.verdict,
-        matched_rules=engine_out["matched_rules"],
-        explanation=result.explanation,
+        scan_id=scan_id,
+        input_sha256=input_sha256,
+        sanitized_preview=sanitized_preview,
+        risk_score=risk_score,
+        severity=severity,
+        verdict=verdict,
+        matched_rules=matched_rules,
+        extracted_domains=extracted_domains,
+        primary_category=primary_category,
+        matched_threat_count=matched_threat_count,
+        explanation=explanation,
     )
 
 
 @router.post("/flags", response_model=FlagResponse, status_code=status.HTTP_201_CREATED)
+@limiter.limit(settings.rate_limit_flags)
 def create_flag(
+    request: Request,
     payload: FlagRequest,
     session: Annotated[Session, Depends(get_session)],
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> FlagResponse:
-    submission = session.exec(
-        select(ScamSubmission).where(ScamSubmission.id == payload.submission_id)
-    ).first()
-    if submission is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Submission not found")
+    scan = session.exec(select(Scan).where(Scan.id == payload.scan_id)).first()
+    if scan is None or (scan.user_id != current_user.id and current_user.role != "admin"):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Scan not found")
 
     flag = CommunityFlag(
-        submission_id=submission.id,
+        scan_id=scan.id,
         reporter_id=current_user.id,
         reason=payload.reason.strip(),
         status="pending",
@@ -111,7 +153,7 @@ def create_flag(
     session.refresh(flag)
     return FlagResponse(
         id=flag.id,
-        submission_id=flag.submission_id,
+        scan_id=flag.scan_id,
         reason=flag.reason,
         status=flag.status,
     )
@@ -126,7 +168,7 @@ def list_flags(
     return [
         FlagResponse(
             id=f.id,
-            submission_id=f.submission_id,
+            scan_id=f.scan_id,
             reason=f.reason,
             status=f.status,
         )
@@ -151,48 +193,7 @@ def moderate_flag(
     session.refresh(flag)
     return FlagResponse(
         id=flag.id,
-        submission_id=flag.submission_id,
+        scan_id=flag.scan_id,
         reason=flag.reason,
         status=flag.status,
     )
-
-class SubmissionHistoryItem(BaseModel):
-    submission_id: UUID
-    input_type: str
-    content_hash: str
-    extracted_preview: str
-    risk_score: int
-    verdict: str
-    matched_rules: list[str]
-    explanation: str
-    created_at: datetime
-
-
-@router.get("/submissions", response_model=list[SubmissionHistoryItem])
-def list_my_submissions(
-    session: Annotated[Session, Depends(get_session)],
-    current_user: Annotated[User, Depends(get_current_user)],
-    limit: Annotated[int, Query(ge=1, le=100)] = 20,
-) -> list[SubmissionHistoryItem]:
-    rows = session.exec(
-        select(ScamSubmission, AnalysisResult)
-        .join(AnalysisResult, col(AnalysisResult.submission_id) == col(ScamSubmission.id))
-        .where(ScamSubmission.user_id == current_user.id)
-        .order_by(col(ScamSubmission.created_at).desc())
-        .limit(limit)
-    ).all()
-
-    return [
-        SubmissionHistoryItem(
-            submission_id=submission.id,
-            input_type=submission.input_type,
-            content_hash=submission.content_hash,
-            extracted_preview=submission.extracted_preview,
-            risk_score=result.risk_score,
-            verdict=result.verdict,
-            matched_rules=[rule for rule in result.matched_rules.split(",") if rule],
-            explanation=result.explanation,
-            created_at=submission.created_at,
-        )
-        for submission, result in rows
-    ]
