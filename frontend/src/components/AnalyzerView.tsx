@@ -119,6 +119,18 @@ export function AnalyzerView({
             <b>{content.length.toLocaleString()} / 4,000</b>
           </span>
         </div>
+        <div className="mobile-samples" aria-label="Try a sample message">
+          <span>TRY SAMPLE</span>
+          {samples.map((sample) => (
+            <button
+              key={sample.label}
+              type="button"
+              onClick={() => { setInputType(sample.type); setContent(sample.content); }}
+            >
+              {sample.label}
+            </button>
+          ))}
+        </div>
         <p className="privacy-note">
           <Icon name="lock" size={15} />
           <span>Only a <b>peppered SHA-256 hash</b> and a preview of up to 280 characters are stored. Don’t paste real passwords or full bank account numbers.</span>

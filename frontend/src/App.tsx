@@ -26,6 +26,10 @@ import { ModerationView } from "./components/ModerationView";
 import "./App.css";
 
 const TOKEN_KEY = "safereply_access_token";
+const historyPageSize = () => {
+  if (!window.matchMedia("(max-width: 640px)").matches) return 20;
+  return 1;
+};
 const samples: { label: string; type: InputType; content: string }[] = [
   { label: "Bank OTP SMS", type: "text", content: "Urgent: BOC account suspended, share your OTP immediately at http://verify-boc.xyz" },
   { label: "Shortened prize URL", type: "url", content: "http://bit.ly/claim-free-prize" },
@@ -80,6 +84,8 @@ export default function App() {
 
   const [history, setHistory] = useState<SubmissionHistoryItem[]>([]);
   const [historyTotal, setHistoryTotal] = useState(0);
+  const [historyLimit, setHistoryLimit] = useState(20);
+  const [historyOffset, setHistoryOffset] = useState(0);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [historyError, setHistoryError] = useState<string | null>(null);
@@ -120,13 +126,16 @@ export default function App() {
     return () => { active = false; };
   }, [token]);
 
-  async function refreshHistory(t: string) {
+  async function refreshHistory(t: string, offset = 0) {
     setHistoryLoading(true);
     setHistoryError(null);
     try {
-      const page = await listHistory(t, 20, 0);
+      const limit = historyPageSize();
+      const page = await listHistory(t, limit, offset);
       setHistory(page.items);
       setHistoryTotal(page.total);
+      setHistoryLimit(page.limit);
+      setHistoryOffset(page.offset);
     } catch (e) {
       setHistoryError(e instanceof Error ? e.message : "Could not load scan history.");
     } finally {
@@ -140,6 +149,10 @@ export default function App() {
     setHistoryError(null);
     try {
       await deleteHistoryScan(token, scanId);
+      if (history.length === 1 && historyOffset > 0) {
+        await refreshHistory(token, Math.max(0, historyOffset - historyLimit));
+        return;
+      }
       setHistory((prev) => prev.filter((item) => item.scan_id !== scanId));
       setHistoryTotal((prev) => Math.max(0, prev - 1));
     } catch (e) {
@@ -357,7 +370,7 @@ export default function App() {
             <span>Privacy-first analysis</span>
           </div>
         </aside>
-        <main className="main-content">
+        <main className="main-content" data-page={location.pathname}>
           <div className="page-heading">
             <div>
               <div className="eyebrow">PERSONAL SECURITY WORKSPACE</div>
@@ -398,11 +411,14 @@ export default function App() {
                   <HistoryView
                     history={history}
                     total={historyTotal}
+                    limit={historyLimit}
+                    offset={historyOffset}
                     loading={historyLoading}
                     deletingId={deletingId}
                     error={historyError}
                     onRefresh={() => token && void refreshHistory(token)}
                     onDelete={(scanId) => void handleDeleteScan(scanId)}
+                    onPageChange={(offset) => token && void refreshHistory(token, offset)}
                   />
                 </RequireAuth>
               }
