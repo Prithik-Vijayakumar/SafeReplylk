@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import {
   analyzeContent,
   createFlag,
@@ -25,18 +26,39 @@ import { ModerationView } from "./components/ModerationView";
 import "./App.css";
 
 const TOKEN_KEY = "safereply_access_token";
-type Tab = "analyze" | "history" | "flags";
 const samples: { label: string; type: InputType; content: string }[] = [
   { label: "Bank OTP SMS", type: "text", content: "Urgent: BOC account suspended, share your OTP immediately at http://verify-boc.xyz" },
   { label: "Shortened prize URL", type: "url", content: "http://bit.ly/claim-free-prize" },
   { label: "Risky APK permissions", type: "apk", content: "Manifest requests READ_SMS, RECEIVE_SMS, and BIND_ACCESSIBILITY_SERVICE" },
 ];
 
+function RequireAuth({ token, user, children }: { token: string | null; user: User | null; children: ReactNode }) {
+  const location = useLocation();
+  if (!token || !user) {
+    const next = `${location.pathname}${location.search}`;
+    return <Navigate to={`/auth?next=${encodeURIComponent(next)}`} replace />;
+  }
+  return <>{children}</>;
+}
+
+function SessionLoading() {
+  return (
+    <main className="session-loading" role="status" aria-live="polite">
+      <span className="session-loading-mark"><Icon name="shield" size={24} /></span>
+      <strong>SafeReply LK</strong>
+      <p>Restoring your secure session…</p>
+    </main>
+  );
+}
+
 export default function App() {
+  const navigate = useNavigate();
+  const location = useLocation();
+
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [token, setToken] = useState(() => localStorage.getItem(TOKEN_KEY));
   const [user, setUser] = useState<User | null>(null);
-  const [tab, setTab] = useState<Tab>("analyze");
+  const [authReady, setAuthReady] = useState(() => !localStorage.getItem(TOKEN_KEY));
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -76,15 +98,24 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!token) { setUser(null); return; }
+    if (!token) {
+      setUser(null);
+      setAuthReady(true);
+      return;
+    }
     let active = true;
     fetchMe(token)
-      .then((v) => { if (active) setUser(v); })
+      .then((v) => {
+        if (!active) return;
+        setUser(v);
+        setAuthReady(true);
+      })
       .catch(() => {
         if (!active) return;
         localStorage.removeItem(TOKEN_KEY);
         setToken(null);
         setUser(null);
+        setAuthReady(true);
       });
     return () => { active = false; };
   }, [token]);
@@ -130,6 +161,15 @@ export default function App() {
     }
   }
 
+  useEffect(() => {
+    if (location.pathname === "/history" && token && user) {
+      void refreshHistory(token);
+    }
+    if (location.pathname === "/moderation" && token && user?.role === "admin") {
+      void refreshFlags(token);
+    }
+  }, [location.pathname, token, user]);
+
   async function submitAuth(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setAuthError(null);
@@ -148,6 +188,11 @@ export default function App() {
         setToken(v.access_token);
         setUser(await fetchMe(v.access_token));
         setPassword("");
+        const requestedPath = new URLSearchParams(location.search).get("next");
+        const destination = requestedPath?.startsWith("/") && !requestedPath.startsWith("//")
+          ? requestedPath
+          : "/analyze";
+        navigate(destination, { replace: true });
       }
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : "Authentication failed.");
@@ -160,7 +205,6 @@ export default function App() {
     localStorage.removeItem(TOKEN_KEY);
     setToken(null);
     setUser(null);
-    setTab("analyze");
     setResult(null);
     setHistory([]);
     setHistoryTotal(0);
@@ -170,17 +214,17 @@ export default function App() {
     setFlagError(null);
     setAnalyzeError(null);
     setPrivacyAccepted(false);
+    navigate("/analyze");
   }
 
   async function submitAnalysis(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!token) return;
     setAnalyzeError(null);
     setFlagSuccess(null);
     setFlagError(null);
     setAnalyzing(true);
     try {
-      setResult(await analyzeContent(token, inputType, content.trim()));
+      setResult(await analyzeContent(token ?? undefined, inputType, content.trim()));
     } catch (err) {
       setAnalyzeError(err instanceof Error ? err.message : "Analysis failed.");
     } finally {
@@ -219,17 +263,11 @@ export default function App() {
     }
   }
 
-  const nav = useMemo(
-    () => [
-      { id: "analyze" as const, label: "Analyzer", icon: "scan" },
-      { id: "history" as const, label: "Scan history", icon: "clock" },
-      ...(user?.role === "admin" ? [{ id: "flags" as const, label: "Moderation queue", icon: "shield" }] : []),
-    ],
-    [user],
-  );
+  if (!authReady) {
+    return <SessionLoading />;
+  }
 
-  const online = health?.status === "ok";
-  if (!token || !user) {
+  if (location.pathname === "/auth" && (!token || !user)) {
     return (
       <AuthScreen
         mode={authMode}
@@ -248,6 +286,17 @@ export default function App() {
       />
     );
   }
+  if (location.pathname === "/auth" && token && user) {
+    return <Navigate to="/analyze" replace />;
+  }
+
+  const online = health?.status === "ok";
+  const heading =
+    location.pathname === "/history"
+      ? { title: "Your scan history", desc: "A private record of your recent security checks." }
+      : location.pathname === "/moderation"
+        ? { title: "Community review", desc: "Review community reports and update their status." }
+        : { title: "Check before you trust.", desc: "Inspect a message, link, or permission list for common scam signals." };
 
   return (
     <div className="app-shell">
@@ -258,39 +307,49 @@ export default function App() {
             <span className={`health-pill ${online ? "is-online" : "is-offline"}`}>
               <i /> API {health ? (online ? "Operational" : "Offline") : "Checking"}
             </span>
-            <span className="user-chip">
-              <span className="avatar">{user.email.slice(0, 1).toUpperCase()}</span>
-              <span className="user-email">{user.email}</span>
-              <b>{user.role}</b>
-            </span>
-            <button className="icon-button logout-button" onClick={logout} aria-label="Sign out" title="Sign out">
-              <Icon name="logout" /> <span>Sign out</span>
-            </button>
+            {user ? (
+              <>
+                <span className="user-chip">
+                  <span className="avatar">{user.email.slice(0, 1).toUpperCase()}</span>
+                  <span className="user-email">{user.email}</span>
+                  <b>{user.role}</b>
+                </span>
+                <button className="icon-button logout-button" onClick={logout} aria-label="Sign out" title="Sign out">
+                  <Icon name="logout" /> <span>Sign out</span>
+                </button>
+              </>
+            ) : (
+              <button className="primary-button" onClick={() => navigate("/auth")}>
+                Sign in
+              </button>
+            )}
           </div>
         </div>
       </header>
       <div className="workspace">
         <aside className="sidebar">
           <div className="side-label">WORKSPACE</div>
-          {nav.map((n) => (
-            <button
-              key={n.id}
-              className={`nav-item ${tab === n.id ? "active" : ""}`}
-              onClick={() => {
-                setTab(n.id);
-                if (n.id === "history" && token) void refreshHistory(token);
-                if (n.id === "flags" && token) void refreshFlags(token);
-              }}
-            >
-              <Icon name={n.icon} />
-              <span>{n.label}</span>
-              {n.id === "flags" && <span className="nav-dot" />}
-            </button>
-          ))}
+          <NavLink to="/analyze" className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}>
+            <Icon name="scan" />
+            <span>Analyzer</span>
+          </NavLink>
+          {user && (
+            <NavLink to="/history" className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}>
+              <Icon name="clock" />
+              <span>Scan history</span>
+            </NavLink>
+          )}
+          {user?.role === "admin" && (
+            <NavLink to="/moderation" className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}>
+              <Icon name="shield" />
+              <span>Moderation queue</span>
+              <span className="nav-dot" />
+            </NavLink>
+          )}
           <div className="sidebar-note">
             <span className="note-icon"><Icon name="lock" /></span>
             <b>Your safety, in focus.</b>
-            <p>Check suspicious content before you act.</p>
+            <p>{user ? "Check suspicious content before you act." : "Guest mode: scans aren’t saved to history."}</p>
             <span className="region-tag">SRI LANKA · LK</span>
           </div>
           <div className="sidebar-foot">
@@ -302,57 +361,85 @@ export default function App() {
           <div className="page-heading">
             <div>
               <div className="eyebrow">PERSONAL SECURITY WORKSPACE</div>
-              <h1>{tab === "analyze" ? "Check before you trust." : tab === "history" ? "Your scan history" : "Community review"}</h1>
-              <p>
-                {tab === "analyze"
-                  ? "Inspect a message, link, or permission list for common scam signals."
-                  : tab === "history"
-                    ? "A private record of your recent security checks."
-                    : "Review community reports and update their status."}
-              </p>
+              <h1>{heading.title}</h1>
+              <p>{heading.desc}</p>
             </div>
             <span className="region-tag heading-region"><span className="flag-dot" /> SRI LANKA</span>
           </div>
-          {tab === "analyze" && (
-            <AnalyzerView
-              inputType={inputType}
-              setInputType={setInputType}
-              content={content}
-              setContent={setContent}
-              samples={samples}
-              analyzing={analyzing}
-              error={analyzeError}
-              onSubmit={submitAnalysis}
-              result={result}
-              flagReason={flagReason}
-              setFlagReason={setFlagReason}
-              flagging={flagging}
-              flagError={flagError}
-              flagSuccess={flagSuccess}
-              onFlagSubmit={submitFlag}
+          <Routes>
+            <Route path="/" element={<Navigate to="/analyze" replace />} />
+            <Route path="/auth" element={<Navigate to="/analyze" replace />} />
+            <Route
+              path="/analyze"
+              element={
+                <AnalyzerView
+                  inputType={inputType}
+                  setInputType={setInputType}
+                  content={content}
+                  setContent={setContent}
+                  samples={samples}
+                  analyzing={analyzing}
+                  error={analyzeError}
+                  onSubmit={submitAnalysis}
+                  result={result}
+                  flagReason={flagReason}
+                  setFlagReason={setFlagReason}
+                  flagging={flagging}
+                  flagError={flagError}
+                  flagSuccess={flagSuccess}
+                  onFlagSubmit={submitFlag}
+                />
+              }
             />
-          )}
-          {tab === "history" && (
-            <HistoryView
-              history={history}
-              total={historyTotal}
-              loading={historyLoading}
-              deletingId={deletingId}
-              error={historyError}
-              onRefresh={() => token && void refreshHistory(token)}
-              onDelete={(scanId) => void handleDeleteScan(scanId)}
+            <Route
+              path="/history"
+              element={
+                <RequireAuth token={token} user={user}>
+                  <HistoryView
+                    history={history}
+                    total={historyTotal}
+                    loading={historyLoading}
+                    deletingId={deletingId}
+                    error={historyError}
+                    onRefresh={() => token && void refreshHistory(token)}
+                    onDelete={(scanId) => void handleDeleteScan(scanId)}
+                  />
+                </RequireAuth>
+              }
             />
-          )}
-          {tab === "flags" && user.role === "admin" && (
-            <ModerationView
-              flags={flags}
-              loading={flagsLoading}
-              error={flagsError}
-              onRefresh={() => token && void refreshFlags(token)}
-              onModerate={moderate}
-              moderatingId={moderatingId}
+            <Route
+              path="/moderation"
+              element={
+                <RequireAuth token={token} user={user}>
+                  {user?.role === "admin" ? (
+                  <ModerationView
+                    flags={flags}
+                    loading={flagsLoading}
+                    error={flagsError}
+                    onRefresh={() => token && void refreshFlags(token)}
+                    onModerate={moderate}
+                    moderatingId={moderatingId}
+                  />
+                  ) : (
+                    <Navigate to="/analyze" replace />
+                  )}
+                </RequireAuth>
+              }
             />
-          )}
+            <Route
+              path="*"
+              element={
+                <section className="panel route-not-found">
+                  <span className="eyebrow">404 · PAGE NOT FOUND</span>
+                  <h2>This SafeReply page doesn’t exist.</h2>
+                  <p>Check the address or return to the analyzer.</p>
+                  <button className="primary-button" onClick={() => navigate("/analyze", { replace: true })}>
+                    Go to analyzer <Icon name="arrow" />
+                  </button>
+                </section>
+              }
+            />
+          </Routes>
           <footer className="app-footer">
             <span>SafeReply LK <span>·</span> Scam signals, made clearer.</span>
             <span>Rule-based assessment · Always verify directly with your bank</span>

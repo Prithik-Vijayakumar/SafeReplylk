@@ -78,3 +78,5 @@
   .empty-divider { margin-top: 14px; margin-bottom: 10px; }
   .sample-list button { padding-top: 7px; padding-bottom: 7px; }
 }
+
+.session-loading{min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--wash);color:var(--navy)}.session-loading-mark{width:48px;height:48px;border-radius:14px;background:#e8f4f3;color:var(--teal);display:grid;place-items:center;margin-bottom:13px}.session-loading strong{font-size:15px;letter-spacing:-.3px}.session-loading p{font-size:11px;color:#8190a0;margin:7px 0}.route-not-found{padding:28px;max-width:520px;margin:12px auto}.route-not-found h2{font-size:20px;margin:9px 0 5px}.route-not-found p{color:#7c8b9a;font-size:11px;margin:0 0 18px}.route-not-found .primary-button{margin-top:2px}
